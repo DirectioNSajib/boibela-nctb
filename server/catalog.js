@@ -1,4 +1,6 @@
 import { rawCatalog, releaseBase } from '../src/storage.js'
+import originals from '../src/library.json' with { type: 'json' }
+import { editions } from '../src/editions.js'
 
 const knownGrades = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, null])
 export function validBook(b) {
@@ -41,18 +43,30 @@ export function validBook(b) {
 let cache = null
 let last = 0
 let inflight
-export async function getAdditions() {
+async function readJson(name) {
+  const res = await fetch(rawCatalog + name + '.json?rev=' + Math.floor(Date.now() / 30000), {
+    signal: AbortSignal.timeout(8500),
+  })
+  if (!res.ok) throw new Error('Catalogue unavailable')
+  return res.json()
+}
+export async function getCatalog() {
   if (cache && Date.now() - last < 45000) return cache
   if (inflight) return inflight
   inflight = (async () => {
     try {
-      const res = await fetch(rawCatalog + 'books.json?rev=' + Math.floor(Date.now() / 60000), {
-        signal: AbortSignal.timeout(8500),
-      })
-      if (!res.ok) throw new Error('Catalogue unavailable')
-      const items = await res.json()
+      const [items, links] = await Promise.all([readJson('books'), readJson('editions')])
       if (!Array.isArray(items) || !items.every(validBook)) throw new Error('Invalid catalogue')
-      cache = items
+      if (
+        !links ||
+        typeof links !== 'object' ||
+        Array.isArray(links) ||
+        Object.values(links).some((v) => v !== null && !/^added-[a-f0-9]{24}$/.test(v))
+      )
+        throw new Error('Invalid editions')
+      const { hidden, aliases } = editions([...originals, ...items], links)
+      const removed = new Set(hidden)
+      cache = { items: items.filter((b) => !removed.has(b.id)), hidden, aliases }
       last = Date.now()
       return cache
     } catch (e) {
@@ -63,4 +77,7 @@ export async function getAdditions() {
     }
   })()
   return inflight
+}
+export async function getAdditions() {
+  return (await getCatalog()).items
 }

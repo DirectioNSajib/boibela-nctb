@@ -38,6 +38,7 @@ import {
   IconButton,
 } from './common'
 import { Sky, Decor } from './Decor'
+import { academicYears } from './editions.js'
 const Reader = lazy(() => import('./Reader'))
 const year = 'https://nctb.gov.bd/pages/static-pages/'
 const links = [
@@ -254,16 +255,26 @@ function Mission({ full = false }) {
     </section>
   )
 }
-const recentList = (recent, getBook) =>
-  Object.keys(recent)
-    .sort((a, b) => recent[b].time - recent[a].time)
-    .map(getBook)
-    .filter(Boolean)
+const recentList = (recent, getBook) => [
+  ...new Set(
+    Object.keys(recent)
+      .sort((a, b) => recent[b].time - recent[a].time)
+      .map(getBook)
+      .filter(Boolean),
+  ),
+]
 function Home() {
   const { t, recent, getBook, library } = useApp()
   const last = recentList(recent, getBook)
   const additions = library.filter((b) => b.asset)
-  const picks = ['c01-01-all', 'c05-04-bn', 'c06-04-all', 'c09-09-bn', 'c11-01-all'].map(getBook)
+  const picks = [
+    ...new Set([
+      ...['c01-01-all', 'c05-04-bn', 'c06-04-all', 'c09-09-bn', 'c11-01-all']
+        .map(getBook)
+        .filter(Boolean),
+      ...library,
+    ]),
+  ].slice(0, 5)
   return (
     <>
       <Hero />
@@ -342,16 +353,18 @@ const searchTerms = (b) => {
 function Catalog({ params }) {
   const { t, num, grade, library } = useApp()
   const lookup = useMemo(() => library.map(searchTerms), [library])
-  const years = [...new Set(library.filter((b) => b.year).map((b) => String(b.year)))].sort((a, b) =>
-    b.localeCompare(a),
-  )
+  const years = academicYears(library)
   const [level, setLevel] = useState(
     filters.map(String).includes(params.get('level')) ? params.get('level') : '',
   )
   const [q, setQ] = useState(params.get('q') || '')
   const [cls, setCls] = useState('')
   const [version, setVersion] = useState('')
-  const [yr, setYr] = useState('')
+  const [yr, setYr] = useState(() => {
+    const y = enDigits(params.get('year') || '').replace(/-/g, '–')
+    return /^20\d\d(?:–\d\d)?$/.test(y) ? y : ''
+  })
+  if (yr && !years.includes(yr)) years.unshift(yr)
   const [show, setShow] = useState(false)
   const selectLevel = (l) => {
     setLevel(l)
@@ -468,7 +481,14 @@ function Catalog({ params }) {
       ) : (
         <div className="empty glass">
           <SearchX />
-          <h2>{t('কোনো বই পাওয়া যায়নি', 'No books found')}</h2>
+          <h2>
+            {yr && !library.some((b) => String(b.year) === yr)
+              ? t(
+                  num(yr) + ' শিক্ষাবর্ষের বই এখনও যোগ করা হয়নি',
+                  'No books for ' + yr + ' have been added yet',
+                )
+              : t('কোনো বই পাওয়া যায়নি', 'No books found')}
+          </h2>
           <button className="solid" onClick={clear}>
             {t('সব বই দেখো', 'Show all books')}
           </button>
@@ -534,18 +554,16 @@ function Saved({ params }) {
   )
 }
 function App() {
-  const { library, getBook, checking } = useLibrary()
+  const { library, getBook, checking, aliases } = useLibrary()
   const [lang, setLang] = usePref('lang', 'bn')
   const [dark, setDark] = usePref('dark', false)
   const [moving, setMoving] = usePref('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [saved, setSaved] = usePref('saved', [])
   const [recent, setRecent] = usePref('recent', {})
-  const toggle = (id) =>
-    setSaved((old) => (old.includes(id) ? old.filter((v) => v !== id) : [id, ...old]))
   const [route, setRoute] = useState(location.hash.slice(1) || 'home')
   const last = useRef(route.startsWith('read/') ? 'books' : route)
   const [path] = route.split('?')
-  const book = path.startsWith('read/') && getBook(path.slice(5))
+  const book = !checking && path.startsWith('read/') && getBook(path.slice(5))
   const prior = last.current
   if (!path.startsWith('read/')) last.current = route
   const underlying = book ? prior : route
@@ -584,8 +602,12 @@ function App() {
     setDark,
     moving,
     setMoving,
-    saved,
-    toggle,
+    saved: [...new Set(saved.map((id) => aliases[id] || id))],
+    toggle: (id) =>
+      setSaved((old) => {
+        const ids = [...new Set(old.map((v) => aliases[v] || v))]
+        return ids.includes(id) ? ids.filter((v) => v !== id) : [id, ...ids]
+      }),
     recent,
     setRecent,
     ...language(lang),

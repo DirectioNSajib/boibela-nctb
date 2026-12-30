@@ -76,7 +76,13 @@ export function language(lang) {
   return { t, num, grade }
 }
 export function useLibrary() {
-  const [extras, setExtras] = useState([])
+  const [catalog, setCatalog] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('bb.catalog.v2'))
+      if (Array.isArray(saved?.hidden) && Array.isArray(saved.items) && saved.aliases) return saved
+    } catch {}
+    return { items: [], hidden: [], aliases: {} }
+  })
   const [checking, setChecking] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
@@ -86,11 +92,17 @@ export function useLibrary() {
       if (busy || document.hidden || Date.now() - checked < 30000) return
       busy = true
       try {
-        const res = await fetch('/api/catalog', { signal: controller.signal })
+        const res = await fetch('/api/catalog?view=library', {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+        })
         if (!res.ok) throw new Error('Catalogue unavailable')
         const items = await res.json()
-        if (!Array.isArray(items)) return
-        setExtras((old) => (JSON.stringify(old) === JSON.stringify(items) ? old : items))
+        if (!Array.isArray(items?.items) || !Array.isArray(items.hidden) || !items.aliases) return
+        const json = JSON.stringify(items)
+        setCatalog((old) => (JSON.stringify(old) === json ? old : items))
+        try {
+          localStorage.setItem('bb.catalog.v2', json)
+        } catch {}
         checked = Date.now()
       } catch {
         // Retain the last known good list during temporary network interruptions.
@@ -110,9 +122,17 @@ export function useLibrary() {
       controller.abort()
     }
   }, [])
-  const library = useMemo(() => [...extras, ...books], [extras])
+  const library = useMemo(() => {
+    const hidden = new Set(catalog.hidden)
+    return [...catalog.items, ...books].filter((b) => !hidden.has(b.id))
+  }, [catalog])
   const index = useMemo(() => new Map(library.map((b) => [b.id, b])), [library])
-  return { library, getBook: (id) => index.get(id), checking }
+  return {
+    library,
+    getBook: (id) => index.get(catalog.aliases[id] || id),
+    checking,
+    aliases: catalog.aliases,
+  }
 }
 export const downloadURL = (b) =>
   b.asset || (__LOCAL_BOOKS__ ? '/books/' + b.id + '.pdf' : source(b.id))

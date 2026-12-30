@@ -2,10 +2,13 @@ import { writeFileSync } from 'node:fs'
 import { source } from '../src/storage.js'
 import originals from '../src/library.json' with { type: 'json' }
 import additions from '../catalog/books.json' with { type: 'json' }
+import links from '../catalog/editions.json' with { type: 'json' }
+import { editions } from '../src/editions.js'
 
-const library = [...originals, ...additions].sort(
-  (a, b) => (a.grade ?? 99) - (b.grade ?? 99) || (a.age || 0) - (b.age || 0),
-)
+const hidden = new Set(editions([...originals, ...additions], links).hidden)
+const library = [...originals, ...additions]
+  .filter((b) => !hidden.has(b.id))
+  .sort((a, b) => (a.grade ?? 99) - (b.grade ?? 99) || (a.age || 0) - (b.age || 0))
 
 const site = 'https://boibela-nctb.vercel.app/'
 const groups = new Map()
