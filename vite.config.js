@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import fs from 'node:fs'
 import { BLOCK } from './src/storage.js'
 import api from './api/block.js'
+import catalog from './api/catalog.js'
 
 const local = !process.env.VERCEL && fs.existsSync('public/books/p4s-01-all.pdf')
 function setup(server) {
@@ -23,13 +24,14 @@ function setup(server) {
       res.setHeader('Content-Length', fs.statSync(path).size)
       return fs.createReadStream(path).pipe(res)
     }
-    if (u.pathname != '/api/block') return next()
+    if (!['/api/block', '/api/catalog'].includes(u.pathname)) return next()
     req.query = Object.fromEntries(u.searchParams)
     res.status = (code) => {
       res.statusCode = code
       return res
     }
     const { id, n } = req.query
+    if (u.pathname === '/api/catalog') return catalog(req, res)
     if (local && /^[a-z0-9-]+$/.test(id) && /^\d+$/.test(n)) {
       const file = 'public/books/' + id + '.pdf'
       if (fs.existsSync(file))

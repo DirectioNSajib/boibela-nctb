@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import books from './library.json'
-import { source } from './storage'
+import { source, coverURL } from './storage'
 import {
   Globe,
   Moon,
@@ -15,7 +15,7 @@ import {
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
-export const levelOf = (g) => (g === 0 ? 0 : g <= 5 ? 1 : g <= 10 ? 2 : 3)
+export const levelOf = (g) => (g == null ? -1 : g === 0 ? 0 : g <= 5 ? 1 : g <= 10 ? 2 : 3)
 export const enDigits = (s) => String(s).replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 2534))
 export function usePref(key, defaultValue) {
   const [v, set] = useState(() => {
@@ -39,6 +39,7 @@ export const levels = [
   ['উচ্চ মাধ্যমিক', 'Higher secondary', 'একাদশ – দ্বাদশ', 'Classes 11–12'],
 ]
 export const variants = {
+  any: ['পিডিএফ', 'PDF'],
   all: ['উভয় ভার্সন', 'Both versions'],
   bn: ['বাংলা ভার্সন', 'Bangla version'],
   en: ['ইংরেজি ভার্সন', 'English version'],
@@ -65,16 +66,56 @@ export function language(lang) {
       String(n),
     )
   const grade = (g, age) =>
-    g === 0
-      ? age
-        ? t(num(age) + '+ বছর', 'Ages ' + age + '+')
-        : t('প্রাক-প্রাথমিক', 'Pre-primary')
-      : t(gradeNames[g] + ' শ্রেণি', 'Class ' + (g === 9 ? '9–10' : g === 11 ? '11–12' : g))
+    g == null
+      ? t('অন্যান্য বই', 'Other books')
+      : g === 0
+        ? age
+          ? t(num(age) + '+ বছর', 'Ages ' + age + '+')
+          : t('প্রাক-প্রাথমিক', 'Pre-primary')
+        : t(gradeNames[g] + ' শ্রেণি', 'Class ' + (g === 9 ? '9–10' : g === 11 ? '11–12' : g))
   return { t, num, grade }
 }
-export const library = books
-export const getBook = (id) => books.find((b) => b.id === id)
-export const downloadURL = (b) => (__LOCAL_BOOKS__ ? '/books/' + b.id + '.pdf' : source(b.id))
+export function useLibrary() {
+  const [extras, setExtras] = useState([])
+  const [checking, setChecking] = useState(true)
+  useEffect(() => {
+    const controller = new AbortController()
+    let busy = false
+    let checked = 0
+    async function refresh() {
+      if (busy || document.hidden || Date.now() - checked < 30000) return
+      busy = true
+      try {
+        const res = await fetch('/api/catalog', { signal: controller.signal })
+        if (!res.ok) throw new Error('Catalogue unavailable')
+        const items = await res.json()
+        if (!Array.isArray(items)) return
+        setExtras((old) => (JSON.stringify(old) === JSON.stringify(items) ? old : items))
+        checked = Date.now()
+      } catch {
+        // Retain the last known good list during temporary network interruptions.
+      } finally {
+        busy = false
+        if (!controller.signal.aborted) setChecking(false)
+      }
+    }
+    refresh()
+    const timer = setInterval(refresh, 120000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      controller.abort()
+    }
+  }, [])
+  const library = useMemo(() => [...extras, ...books], [extras])
+  const index = useMemo(() => new Map(library.map((b) => [b.id, b])), [library])
+  return { library, getBook: (id) => index.get(id), checking }
+}
+export const downloadURL = (b) =>
+  b.asset || (__LOCAL_BOOKS__ ? '/books/' + b.id + '.pdf' : source(b.id))
 export function IconButton({ label, children, className = '', ...props }) {
   return (
     <button type="button" className={'icon ' + className} title={label} aria-label={label} {...props}>
@@ -135,9 +176,9 @@ export function Card({ book: b }) {
   const url = '#read/' + b.id
   return (
     <article className="card glass">
-      <div className={'bookpic tone' + levelOf(b.grade)}>
+      <div className={'bookpic tone' + Math.max(0, levelOf(b.grade))}>
         <a href={url} aria-label={b.title}>
-          <img loading="lazy" decoding="async" src={'/covers/' + b.id + '.webp'} alt={b.title} />
+          <img loading="lazy" decoding="async" src={coverURL(b)} alt={b.title} />
         </a>
         <Save book={b} />
         {pos > 1 && (
@@ -148,7 +189,12 @@ export function Card({ book: b }) {
       </div>
       <div className="details">
         <div className="meta">
-          {grade(b.grade, b.age)} <span>·</span> {num(b.year)}
+          {grade(b.grade, b.age)}{' '}
+          {b.year && (
+            <>
+              <span>·</span> {num(b.year)}
+            </>
+          )}
         </div>
         <a href={url} className="bookname">
           {b.title}

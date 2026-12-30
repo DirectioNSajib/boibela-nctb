@@ -27,12 +27,11 @@ import {
   language,
   Ctx,
   useApp,
-  library,
+  useLibrary,
   levels,
   variants,
   levelOf,
   enDigits,
-  getBook,
   Settings,
   Grid,
   SectionTitle,
@@ -126,7 +125,7 @@ function SearchBar({ text = '', onChange }) {
   )
 }
 function Hero() {
-  const { t, num } = useApp()
+  const { t, num, library } = useApp()
   return (
     <section className="hero">
       <Decor />
@@ -255,19 +254,28 @@ function Mission({ full = false }) {
     </section>
   )
 }
-const recentList = (recent) =>
+const recentList = (recent, getBook) =>
   Object.keys(recent)
     .sort((a, b) => recent[b].time - recent[a].time)
     .map(getBook)
     .filter(Boolean)
 function Home() {
-  const { t, recent } = useApp()
-  const last = recentList(recent)
+  const { t, recent, getBook, library } = useApp()
+  const last = recentList(recent, getBook)
+  const additions = library.filter((b) => b.asset)
   const picks = ['c01-01-all', 'c05-04-bn', 'c06-04-all', 'c09-09-bn', 'c11-01-all'].map(getBook)
   return (
     <>
       <Hero />
       <Levels />
+      {additions.length > 0 && (
+        <section className="featured">
+          <SectionTitle icon={LibraryBig} href="#books">
+            {t('নতুন বই', 'New arrivals')}
+          </SectionTitle>
+          <Grid books={additions.slice(0, 5)} />
+        </section>
+      )}
       <section className="featured">
         {last.length > 0 ? (
           <>
@@ -311,7 +319,7 @@ const ordinal = [
   '',
   '১১শ ১২শ',
 ]
-const lookup = library.map((b) => {
+const searchTerms = (b) => {
   const { grade: g, age } = b
   return clean(
     [
@@ -321,7 +329,7 @@ const lookup = library.map((b) => {
       language('bn').grade(g),
       language('en').grade(g),
       ordinal[g],
-      ...levels[levelOf(g)].slice(0, 2),
+      ...(levels[levelOf(g)]?.slice(0, 2) ?? []),
       age ? age + '+ বছর' : 'ক্লাস grade',
       b.id.startsWith('p4s') ? 'গল্প story' : '',
       g === 11 ? 'hsc এইচএসসি' : g === 9 ? 'ssc এসএসসি' : '',
@@ -330,9 +338,13 @@ const lookup = library.map((b) => {
       /English/.test(b.title) ? 'ইংরেজি' : '',
     ].join(' '),
   )
-})
+}
 function Catalog({ params }) {
-  const { t, num, grade } = useApp()
+  const { t, num, grade, library } = useApp()
+  const lookup = useMemo(() => library.map(searchTerms), [library])
+  const years = [...new Set(library.filter((b) => b.year).map((b) => String(b.year)))].sort((a, b) =>
+    b.localeCompare(a),
+  )
   const [level, setLevel] = useState(
     filters.map(String).includes(params.get('level')) ? params.get('level') : '',
   )
@@ -368,7 +380,7 @@ function Catalog({ params }) {
           return lookup[i].includes(word)
         }),
     )
-  }, [q, cls, level, version, yr])
+  }, [q, cls, level, version, yr, library, lookup])
   const classes = ['a4', 'a5', '1', '2', '3', '4', '5', '6', '7', '8', '9', '11'].filter(
     (c) => level === '' || levelOf(+c || 0) === +level,
   )
@@ -442,7 +454,7 @@ function Catalog({ params }) {
             t('সব শিক্ষাবর্ষ', 'All years'),
             yr,
             setYr,
-            ['2026', '2026–27', '2025'].map((k) => [k, num(k)]),
+            years.map((k) => [k, num(k)]),
           )}
           {(q || cls || version || yr || level !== '') && (
             <IconButton label={t('সব ফিল্টার মুছো', 'Reset filters')} onClick={clear}>
@@ -466,9 +478,9 @@ function Catalog({ params }) {
   )
 }
 function Saved({ params }) {
-  const { t, recent, saved, setRecent } = useApp()
+  const { t, recent, saved, setRecent, getBook } = useApp()
   const history = params.has('recent')
-  const books = history ? recentList(recent) : saved.map(getBook).filter(Boolean)
+  const books = history ? recentList(recent, getBook) : saved.map(getBook).filter(Boolean)
   return (
     <section className="inner">
       <h1>{t('আমার বই', 'My books')}</h1>
@@ -522,6 +534,7 @@ function Saved({ params }) {
   )
 }
 function App() {
+  const { library, getBook, checking } = useLibrary()
   const [lang, setLang] = usePref('lang', 'bn')
   const [dark, setDark] = usePref('dark', false)
   const [moving, setMoving] = usePref('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -534,7 +547,7 @@ function App() {
   const [path] = route.split('?')
   const book = path.startsWith('read/') && getBook(path.slice(5))
   const prior = last.current
-  if (!book) last.current = route
+  if (!path.startsWith('read/')) last.current = route
   const underlying = book ? prior : route
   const [page, pq] = underlying.split('?')
   const { t } = language(lang)
@@ -563,6 +576,8 @@ function App() {
     document.body.classList.toggle('reading-now', !!book)
   }, [book])
   const value = {
+    library,
+    getBook,
     lang,
     setLang,
     dark,
@@ -583,7 +598,16 @@ function App() {
         <div className="wrap">
           <Header page={page} />
           <main key={underlying}>
-            {page === 'books' ? (
+            {page.startsWith('read/') ? (
+              <div className="empty glass inner">
+                {checking
+                  ? t('বই খুঁজছি…', 'Looking up this book…')
+                  : t('বইটি এখন পাওয়া যাচ্ছে না।', 'This book is currently unavailable.')}
+                <a className="solid" href="#books">
+                  {t('বইঘরে যাও', 'Browse books')}
+                </a>
+              </div>
+            ) : page === 'books' ? (
               <Catalog params={base} />
             ) : page === 'saved' ? (
               <Saved params={base} />

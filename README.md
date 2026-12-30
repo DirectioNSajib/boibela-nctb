@@ -1,5 +1,7 @@
 # বইবেলা · BoiBela
 
+[নতুন বই আপলোড করুন](https://github.com/DirectioNSajib/boibela-nctb/upload/main/uploads) · [ফাইলের নাম ও বড় বইয়ের নির্দেশনা](uploads/README.md) · [সিঙ্কের অবস্থা](https://github.com/DirectioNSajib/boibela-nctb/actions/workflows/books.yml)
+
 A bilingual reading room for Bangladesh's NCTB textbooks, from pre-primary to higher secondary. Independent educational project. All textbooks and cover artwork belong to NCTB and their respective rights holders. No open licence is claimed for the textbooks.
 
 - [NCTB 2026 catalogue](https://nctb.gov.bd/pages/static-pages/695b97ffc4774958d7b70329)
@@ -31,4 +33,8 @@ The local project delivered to the owner includes `public/books/`. A fresh GitHu
 
 ## Publishing updates
 
-For changed PDFs, use new stable IDs or a new release tag and update `src/storage.js` to avoid stale cached blocks. Update the catalogue, checksums and covers together. Keep `public/books` out of the Git and Vercel uploads. Deploy with the Vercel CLI from this directory using `vercel deploy --prod` after selecting the correct account and project.
+Use the [upload guide](uploads/README.md) for new PDFs. A GitHub Actions workflow checks PDFs in `uploads/`, `books/`, the root of main, and published non-prerelease releases. It verifies file hashes, skips duplicates, generates WebP covers and page counts, and publishes the new catalogue and `BOOKS.md`. Folder uploads are mirrored to the existing release. Generated files in `catalog/` should be managed by the workflow.
+
+The original 240 books are available immediately. The reader checks for additions through `/api/catalog` when opened, on returning to a visible tab and every two minutes while visible. No Vercel deployment is necessary for books. The fallback release scan is scheduled every 15 minutes. If GitHub suspends scheduled runs after prolonged inactivity, re-enable the workflow or use **Run workflow** in Actions.
+
+Only application code changes require a Vercel deployment. Use `vercel deploy --prod` in this directory after selecting the correct project. Keep large PDFs out of deployments. For a local import test, install `scripts/sync-requirements.txt` with Python 3.11+ and run `python scripts/test_sync.py`. Tests use temporary files and do not publish anything.

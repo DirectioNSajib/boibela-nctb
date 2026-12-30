@@ -20,7 +20,7 @@ import {
   RefreshCcw,
 } from 'lucide-react'
 import { useApp, IconButton, Settings, Save, downloadURL, levelOf, enDigits } from './common'
-import { BLOCK } from './storage'
+import { BLOCK, coverURL } from './storage'
 import { Decor } from './Decor'
 import './reader.css'
 
@@ -268,8 +268,8 @@ export default function Reader({ book, back }) {
         <div className="booktitle">
           <strong>{book.title}</strong>
           <small>
-            {grade(book.grade, book.age)} · {num(book.year)} · {num((book.size / 1048576).toFixed(1))}{' '}
-            MB
+            {grade(book.grade, book.age)} · {book.year && num(book.year) + ' · '}
+            {num((book.size / 1048576).toFixed(1))} MB
           </small>
         </div>
         <Settings small />
@@ -291,7 +291,7 @@ export default function Reader({ book, back }) {
         </IconButton>
       </div>
       <div className="readingarea">
-        {moving && <Decor reader level={levelOf(book.grade)} />}
+        {moving && <Decor reader level={Math.max(0, levelOf(book.grade))} />}
         <div
           className="stage"
           ref={stage}
@@ -301,7 +301,7 @@ export default function Reader({ book, back }) {
           onTouchEnd={swipe}
         >
           {!ready && !failed && page === 1 && (
-            <img className="previewcover" alt="" src={'/covers/' + book.id + '.webp'} />
+            <img className="previewcover" alt="" src={coverURL(book)} />
           )}
           <div ref={sheet} className="sheet" role="img" aria-label={book.title + ' · ' + num(page)} />
         </div>

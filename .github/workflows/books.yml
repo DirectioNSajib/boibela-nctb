@@ -1,0 +1,69 @@
+name: Sync books
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'uploads/**'
+      - 'books/**'
+      - '*.[pP][dD][fF]'
+      - '.github/workflows/books.yml'
+      - 'scripts/sync*'
+      - 'scripts/test_sync.py'
+  release:
+    types: [published, edited, released]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boibela-catalog
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'DirectioNSajib/boibela-nctb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            src
+            uploads
+            books
+            catalog
+      - name: Check published assets and uploads
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync.py plan "$RUNNER_TEMP/sync"
+      - name: Install PDF tools when needed
+        if: steps.plan.outputs.changed == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pdf"
+          "$RUNNER_TEMP/pdf/bin/python" -m pip install --quiet --only-binary=:all: -r scripts/sync-requirements.txt
+          "$RUNNER_TEMP/pdf/bin/python" scripts/test_sync.py
+      - name: Verify PDFs and generate covers
+        if: steps.plan.outputs.changed == 'true'
+        run: '"$RUNNER_TEMP/pdf/bin/python" scripts/sync.py build "$RUNNER_TEMP/sync"'
+      - name: Publish new books
+        if: steps.plan.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/sync.py publish "$RUNNER_TEMP/sync"
+          node scripts/index.mjs
+          git add -- catalog BOOKS.md
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Update BoiBela catalogue and covers'
+            git -c credential.helper='!gh auth git-credential' push origin HEAD:main
+          fi
+          if [ -f "$RUNNER_TEMP/sync/failed" ]; then exit 1; fi

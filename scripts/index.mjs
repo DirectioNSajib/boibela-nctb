@@ -1,6 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { source } from '../src/storage.js'
-import library from '../src/library.json' with { type: 'json' }
+import originals from '../src/library.json' with { type: 'json' }
+import additions from '../catalog/books.json' with { type: 'json' }
+
+const library = [...originals, ...additions].sort(
+  (a, b) => (a.grade ?? 99) - (b.grade ?? 99) || (a.age || 0) - (b.age || 0),
+)
 
 const site = 'https://boibela-nctb.vercel.app/'
 const groups = new Map()
@@ -8,13 +13,15 @@ const num = (value) => String(value).replace(/[0-9]/g, (d) => '০১২৩৪�
 for (const book of library) {
   const g = book.grade
   const title =
-    g === 0
-      ? 'প্রাক-প্রাথমিক · ' + num(book.age) + '+ বছর'
-      : g === 9
-        ? 'নবম–দশম শ্রেণি'
-        : g === 11
-          ? 'একাদশ–দ্বাদশ শ্রেণি'
-          : ['', 'প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম'][g] + ' শ্রেণি'
+    g == null
+      ? 'অন্যান্য বই'
+      : g === 0
+        ? 'প্রাক-প্রাথমিক · ' + num(book.age) + '+ বছর'
+        : g === 9
+          ? 'নবম–দশম শ্রেণি'
+          : g === 11
+            ? 'একাদশ–দ্বাদশ শ্রেণি'
+            : ['', 'প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম'][g] + ' শ্রেণি'
   if (!groups.has(title)) groups.set(title, [])
   groups.get(title).push(book)
 }
@@ -31,21 +38,21 @@ for (const [name, books] of groups) {
   for (const b of books)
     output +=
       '| [' +
-      b.title +
+      b.title.replace(/[|\[\]<>]/g, ' ') +
       '](' +
       site +
       '#read/' +
       b.id +
       ') | ' +
-      { all: 'উভয়', bn: 'বাংলা', en: 'ইংরেজি' }[b.version] +
+      { all: 'উভয়', bn: 'বাংলা', en: 'ইংরেজি', any: '—' }[b.version] +
       ' | ' +
-      num(b.year) +
+      (b.year ? num(b.year) : '—') +
       ' | ' +
       num(b.pages) +
       ' | [ডাউনলোড · ' +
       num((b.size / 1048576).toFixed(1)) +
       ' MB](' +
-      source(b.id) +
+      (b.asset || source(b.id)).replaceAll('(', '%28').replaceAll(')', '%29') +
       ') |\n'
   output += '\n'
 }
