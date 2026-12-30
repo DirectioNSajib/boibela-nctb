@@ -1,0 +1,52 @@
+import { writeFileSync } from 'node:fs'
+import { source } from '../src/storage.js'
+import library from '../src/library.json' with { type: 'json' }
+
+const site = 'https://boibela-nctb.vercel.app/'
+const groups = new Map()
+const num = (value) => String(value).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d])
+for (const book of library) {
+  const g = book.grade
+  const title =
+    g === 0
+      ? 'প্রাক-প্রাথমিক · ' + num(book.age) + '+ বছর'
+      : g === 9
+        ? 'নবম–দশম শ্রেণি'
+        : g === 11
+          ? 'একাদশ–দ্বাদশ শ্রেণি'
+          : ['', 'প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম'][g] + ' শ্রেণি'
+  if (!groups.has(title)) groups.set(title, [])
+  groups.get(title).push(book)
+}
+let output =
+  '# বইবেলা · পাঠ্যবইয়ের তালিকা\n\n[ওয়েবসাইটে যাও](' +
+  site +
+  ') · ' +
+  num(library.length) +
+  'টি বই · ' +
+  num(library.reduce((v, b) => v + b.pages, 0)) +
+  ' পৃষ্ঠা\n\n'
+for (const [name, books] of groups) {
+  output += '## ' + name + '\n\n| বই | ভার্সন | শিক্ষাবর্ষ | পৃষ্ঠা | PDF |\n|---|---|---|---:|---|\n'
+  for (const b of books)
+    output +=
+      '| [' +
+      b.title +
+      '](' +
+      site +
+      '#read/' +
+      b.id +
+      ') | ' +
+      { all: 'উভয়', bn: 'বাংলা', en: 'ইংরেজি' }[b.version] +
+      ' | ' +
+      num(b.year) +
+      ' | ' +
+      num(b.pages) +
+      ' | [ডাউনলোড · ' +
+      num((b.size / 1048576).toFixed(1)) +
+      ' MB](' +
+      source(b.id) +
+      ') |\n'
+  output += '\n'
+}
+writeFileSync('BOOKS.md', output.trimEnd() + '\n')

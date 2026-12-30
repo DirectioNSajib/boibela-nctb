@@ -4,3 +4,7 @@ public/books
 .git
 .env*
 *.log
+BOOKS.md
+ARTWORK.md
+checksums.json
+scripts
