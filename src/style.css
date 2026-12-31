@@ -219,7 +219,7 @@ nav a,
 .circle,
 .actions,
 .readbtn,
-footer,
+.footer-nav,
 footer a,
 .solid,
 .page-title,
@@ -975,7 +975,7 @@ h2,
   margin-top: 18px;
 }
 .sources a,
-footer a:last-child,
+.footer-nav a:last-child,
 .clear {
   font-weight: 670;
   font-size: 15px;
@@ -983,13 +983,15 @@ footer a:last-child,
   gap: 4px;
 }
 .sources a:hover,
-footer a:last-child:hover,
+.footer-nav a:last-child:hover,
 .clear:hover {
   text-decoration: underline;
 }
-footer {
+.footer-nav {
   justify-content: space-between;
   gap: 20px;
+}
+footer {
   margin-top: 55px;
   padding: 26px 0 36px;
   border-top: 1px solid var(--line);
@@ -1002,6 +1004,49 @@ footer .brand {
 }
 footer .brand img {
   width: 35px;
+}
+.studio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.developer,
+.studio a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.developer {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.developer strong,
+.studio-contact b {
+  color: var(--ink);
+}
+.studio a {
+  color: var(--deep);
+  font-weight: 700;
+  width: fit-content;
+  overflow-wrap: anywhere;
+}
+.studio a:hover {
+  text-decoration: underline;
+}
+.studio-contact {
+  display: flex;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+}
+.studio-contact b {
+  flex-basis: 100%;
+  font-weight: 650;
 }
 .inner {
   padding-top: 56px;
@@ -1691,7 +1736,7 @@ footer .brand img {
     gap: 10px;
     padding: 24px 0;
   }
-  footer span {
+  .footer-nav span {
     display: none;
   }
   .inner {

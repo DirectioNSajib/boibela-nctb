@@ -18,6 +18,8 @@ import {
   SearchX,
   ChevronDown,
   SlidersHorizontal,
+  Mail,
+  Phone,
 } from 'lucide-react'
 import '@fontsource-variable/noto-sans-bengali'
 import '@fontsource-variable/nunito-sans'
@@ -39,6 +41,7 @@ import {
 } from './common'
 import { Sky, Decor } from './Decor'
 import { academicYears } from './editions.js'
+import { rawCatalog } from './storage.js'
 const Reader = lazy(() => import('./Reader'))
 const year = 'https://nctb.gov.bd/pages/static-pages/'
 const links = [
@@ -96,7 +99,8 @@ function SearchBar({ text = '', onChange }) {
       className="search glass"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!onChange) location.hash = 'books' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')
+        if (!onChange)
+          location.hash = 'books' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')
         else input.current?.blur()
       }}
     >
@@ -140,7 +144,12 @@ function Hero() {
           <br />
           <span>
             {t('এক ঠিকানায়', 'all in one place')}
-            <svg className="stroke" viewBox="0 0 250 22" preserveAspectRatio="none" aria-hidden="true">
+            <svg
+              className="stroke"
+              viewBox="0 0 250 22"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
               <path
                 d="M4 17Q96 -3 245 14Q142 4 15 20"
                 fill="#ffbb31"
@@ -519,7 +528,9 @@ function Saved({ params }) {
           className="clear"
           onClick={() => {
             if (
-              confirm(t('এই ব্রাউজারের পড়ার ইতিহাস মুছবে?', 'Clear the reading history on this browser?'))
+              confirm(
+                t('এই ব্রাউজারের পড়ার ইতিহাস মুছবে?', 'Clear the reading history on this browser?'),
+              )
             )
               setRecent({})
           }}
@@ -553,11 +564,74 @@ function Saved({ params }) {
     </section>
   )
 }
+function SiteFooter() {
+  const { t } = useApp()
+  const [website, setWebsite] = useState('')
+  useEffect(() => {
+    // Company settings never block the library or require the admin service.
+    const controller = new AbortController()
+    fetch(rawCatalog + 'company.json', { signal: controller.signal, referrerPolicy: 'no-referrer' })
+      .then((response) => response.ok && response.json())
+      .then((data) => {
+        if (!data?.website) return
+        const url = new URL(data.website)
+        if (url.protocol === 'https:' && !url.username && !url.password) setWebsite(url.href)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+  return (
+    <footer>
+      <div className="footer-nav">
+        <Brand />
+        <span>{t('সবার জন্য সহজ শিক্ষা', 'Learning made accessible')}</span>
+        <a href="#about">
+          {t('আমাদের কথা', 'About us')} <ArrowUpRight size={16} />
+        </a>
+      </div>
+      <div className="studio">
+        <div>
+          <div className="developer">
+            Developed by{' '}
+            {website ? (
+              <a href={website} target="_blank" rel="noopener noreferrer">
+                Amar Soft <ArrowUpRight size={15} />
+              </a>
+            ) : (
+              <strong>Amar Soft</strong>
+            )}
+          </div>
+          <p>
+            © {new Date().getFullYear()} Amar Soft ·{' '}
+            {t(
+              'ওয়েবসাইটের ডিজাইন ও সফটওয়্যারের সর্বস্বত্ব সংরক্ষিত।',
+              'All rights reserved for the website design and software.',
+            )}
+          </p>
+        </div>
+        <div className="studio-contact">
+          <b>{t('ওয়েবসাইট সংক্রান্ত যোগাযোগ', 'Website inquiries')}</b>
+          <a href="mailto:sojibhossen2121@gmail.com">
+            <Mail size={16} />
+            sojibhossen2121@gmail.com
+          </a>
+          <a href="tel:+8801756993440">
+            <Phone size={16} />
+            +8801756993440
+          </a>
+        </div>
+      </div>
+    </footer>
+  )
+}
 function App() {
   const { library, getBook, checking, aliases } = useLibrary()
   const [lang, setLang] = usePref('lang', 'bn')
   const [dark, setDark] = usePref('dark', false)
-  const [moving, setMoving] = usePref('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [moving, setMoving] = usePref(
+    'motion',
+    !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
   const [saved, setSaved] = usePref('saved', [])
   const [recent, setRecent] = usePref('recent', {})
   const [route, setRoute] = useState(location.hash.slice(1) || 'home')
@@ -641,13 +715,7 @@ function App() {
               <Home />
             )}
           </main>
-          <footer>
-            <Brand />
-            <span>{t('সবার জন্য সহজ শিক্ষা', 'Learning made accessible')}</span>
-            <a href="#about">
-              {t('আমাদের কথা', 'About us')} <ArrowUpRight size={16} />
-            </a>
-          </footer>
+          <SiteFooter />
         </div>
       </div>
       {book && (
